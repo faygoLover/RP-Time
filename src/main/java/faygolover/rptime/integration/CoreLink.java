@@ -25,16 +25,12 @@ public final class CoreLink {
 
     /**
      * Стать источником времени для Core: пауза ({@code /time pause} = {@code /rptime stop}) и длина суток — наши,
-     * все моды семейства видят одну паузу. Старый Core (до 0.11.0) этого не умеет — тогда как раньше.
+     * все моды семейства видят одну паузу.
      */
     public static void registerSource() {
         if (!present()) return;
-        try {
-            CoreBridge.registerSource();
-            source = true;
-        } catch (NoSuchMethodError | NoClassDefFoundError e) {
-            source = false;
-        }
+        CoreBridge.registerSource();
+        source = true;
     }
 
     /** Core берёт паузу у нас. */

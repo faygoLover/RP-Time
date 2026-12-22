@@ -1,10 +1,10 @@
 # RP Time — указатель кода
 
-Создано `python _family/tools/mapgen.py`, версия мода 1.2.0-1.20.1-forge.
+Создано `python _family/tools/mapgen.py`, версия мода 1.2.1-1.20.1-forge.
 **Руками не править**: пересоздаётся скриптом. Смысл, потоки работы и рецепты — в `docs/MAP.md`.
 Разбор по шаблонам, без компиляции: необычно оформленная регистрация может отсутствовать в списках.
 
-Всего: 22 файлов, 1556 строк Java.
+Всего: 22 файлов, 1552 строк Java.
 
 ## 1. Пакеты
 
@@ -15,7 +15,7 @@
 | `faygolover.rptime.client` | 2 | 104 |
 | `faygolover.rptime.command` | 1 | 186 |
 | `faygolover.rptime.core` | 3 | 188 |
-| `faygolover.rptime.integration` | 2 | 129 |
+| `faygolover.rptime.integration` | 2 | 125 |
 | `faygolover.rptime.mixin` | 5 | 149 |
 | `faygolover.rptime.network` | 2 | 68 |
 | `faygolover.rptime.server` | 4 | 570 |
@@ -43,7 +43,7 @@
 
 ### `faygolover.rptime.integration`
 - `CoreBridge`, 54 — Вызовы RP Core.
-- `CoreLink`, 75 — Мягкая связь с RP Core.
+- `CoreLink`, 71 — Мягкая связь с RP Core.
 
 ### `faygolover.rptime.mixin`
 - `ClientLevelTimeMixin`, 18 — Ход времени суток на клиенте — так же, как на сервере (ClientTime).
