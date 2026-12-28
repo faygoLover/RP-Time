@@ -2,11 +2,13 @@ package faygolover.rptime.integration;
 
 import faygolover.rpcore.api.RpCoreAPI;
 import faygolover.rpcore.api.event.RpSleepCountEvent;
+import faygolover.rpcore.api.event.RpTimeBoundaryEvent;
 import faygolover.rpcore.api.event.RpTimeSkipEvent;
 import faygolover.rpcore.api.event.RpTimeSkipOfflineEvent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.eventbus.api.EventPriority;
 
 /** Вызовы RP Core. Грузится, только если Core стоит ({@link CoreLink#present}). */
 final class CoreBridge {
@@ -22,6 +24,16 @@ final class CoreBridge {
                     faygolover.rptime.api.RpTimeAPI::speed);
         } catch (NoSuchMethodError old) {
             RpCoreAPI.registerTimeSource(running, set, faygolover.rptime.api.RpTimeAPI::dayLengthSeconds);
+        }
+    }
+
+    /** Закрывать интервал сна перед командами {@code /rptime} (Core 0.18.1+, на старом события нет). */
+    static void listenBoundary() {
+        try {
+            MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, RpTimeBoundaryEvent.class,
+                    e -> faygolover.rptime.server.SleepService.onTimeBoundary(e.server()));
+        } catch (NoClassDefFoundError old) {
+            faygolover.rptime.RpTime.LOGGER.info("RP Time: RP Core старше 0.18.1, перед командами /rptime интервал сна не закрывается.");
         }
     }
 

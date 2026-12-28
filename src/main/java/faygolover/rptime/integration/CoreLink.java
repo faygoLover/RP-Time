@@ -30,6 +30,7 @@ public final class CoreLink {
     public static void registerSource() {
         if (!present()) return;
         CoreBridge.registerSource();
+        CoreBridge.listenBoundary();
         source = true;
     }
 

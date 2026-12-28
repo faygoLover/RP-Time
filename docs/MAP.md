@@ -72,7 +72,7 @@ Core; длительности — `core/Durations` (`2h`, `90m`).
 ## 6. Связи
 
 - RP Core — **необязателен**: источник времени (`registerTimeSource`), пауза (`setTimeRunning`,
-  `timeControlEnabled`), события `RpSleepCountEvent`, `RpTimeSkipEvent`, `RpTimeSkipOfflineEvent`.
+  `timeControlEnabled`), события `RpSleepCountEvent`, `RpTimeSkipEvent`, `RpTimeSkipOfflineEvent`; слушает `RpTimeBoundaryEvent` (Core 0.18.1+).
 - Другим модам: `api/RpTimeAPI`. Моды семейства о длине суток спрашивают RP Core (`dayLengthSeconds`), а не этот мод.
 
 ## 7. Конфиги
@@ -90,6 +90,8 @@ Core; длительности — `core/Durations` (`2h`, `90m`).
 - **Единицы.** Часы: 24000 тиков времени суток. `seconds` в событиях прокрутки — секунды обычного хода (сутки =
   `dayLengthSeconds`, без `speed`). Тело за реальный тик само проживает `speed` тиков обычного хода, поэтому добавка
   сна = `baseTicks(from, to) − speed`, не меньше 0 (`DayCycle.sleepExtra`).
+- **Интервал сна закрывается и до команд `/rptime add|set|sleep|player|pause`** — по `RpTimeBoundaryEvent` Core (0.18.1+,
+  на старом Core подписки нет): `SleepService.onTimeBoundary`. Иначе накопленное вышедшим ушло бы после времени команды.
 - **Интервал сна закрывается до смены состава.** `SleepService` на HIGHEST (вход, выход, `PlayerWakeUpEvent`,
   `ServerStoppingEvent`) раздаёт накопленное раньше, чем Medicine тронет заглушку, а Needs — отметку ночи. Чьё время —
   `core/SleepLedger`, два независимых счёта: личный (только тики, проспанные в сети; дробь меньше секунды ждёт

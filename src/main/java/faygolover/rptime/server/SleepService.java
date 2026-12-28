@@ -133,6 +133,11 @@ public final class SleepService {
         CoreLink.sleepSkipOffline(server, LEDGER.takeOffline());
     }
 
+    /** Ведущий сейчас прокрутит или остановит время: проспанное до команды отдать до неё ({@code RpTimeBoundaryEvent} Core). */
+    public static void onTimeBoundary(MinecraftServer server) {
+        if (TimeService.server() != null) close(server);
+    }
+
     /** HIGHEST: до того как Medicine снимет заглушку, а Needs сверит отметку ночи. */
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent e) {
         if (!(e.getEntity() instanceof ServerPlayer p) || TimeService.server() == null) return;

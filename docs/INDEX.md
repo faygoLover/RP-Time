@@ -4,7 +4,7 @@
 **Руками не править**: пересоздаётся скриптом. Смысл, потоки работы и рецепты — в `docs/MAP.md`.
 Разбор по шаблонам, без компиляции: необычно оформленная регистрация может отсутствовать в списках.
 
-Всего: 23 файлов, 1688 строк Java.
+Всего: 23 файлов, 1706 строк Java.
 
 ## 1. Пакеты
 
@@ -15,10 +15,10 @@
 | `faygolover.rptime.client` | 2 | 104 |
 | `faygolover.rptime.command` | 1 | 186 |
 | `faygolover.rptime.core` | 4 | 281 |
-| `faygolover.rptime.integration` | 2 | 125 |
+| `faygolover.rptime.integration` | 2 | 138 |
 | `faygolover.rptime.mixin` | 5 | 149 |
 | `faygolover.rptime.network` | 2 | 68 |
-| `faygolover.rptime.server` | 4 | 607 |
+| `faygolover.rptime.server` | 4 | 612 |
 
 ## 2. Классы
 
@@ -43,8 +43,8 @@
 - `SleepLedger`, 52 — Кому сколько «лишнего» времени сна причитается, без Minecraft.
 
 ### `faygolover.rptime.integration`
-- `CoreBridge`, 54 — Вызовы RP Core.
-- `CoreLink`, 71 — Мягкая связь с RP Core.
+- `CoreBridge`, 66 — Вызовы RP Core.
+- `CoreLink`, 72 — Мягкая связь с RP Core.
 
 ### `faygolover.rptime.mixin`
 - `ClientLevelTimeMixin`, 18 — Ход времени суток на клиенте — так же, как на сервере (ClientTime).
@@ -59,7 +59,7 @@
 
 ### `faygolover.rptime.server`
 - `GrowthService`, 75 — Растения растут по игровому времени (план §7): пшеница в среднем за wheat_days игровых суток, остальные — в той же пропорции к ванилле.
-- `SleepService`, 245 — Сон вместо ванильного пропуска ночи (план §5).
+- `SleepService`, 250 — Сон вместо ванильного пропуска ночи (план §5).
 - `TimeService`, 187 — Ход времени на сервере.
 - `TimeState`, 100 — Что ведущий поменял командами — хранится в мире (data/rptime.dat), переживает перезапуск.
 
@@ -105,7 +105,7 @@
 
 Методы `RpCoreAPI` (сколько вызовов): `registerTimeSource` 2, `setTimeRunning` 1, `timeControlEnabled` 1, `timeRunning` 1.
 
-События Core: `RpSleepCountEvent`, `RpTimeSkipEvent`, `RpTimeSkipOfflineEvent`.
+События Core: `RpSleepCountEvent`, `RpTimeBoundaryEvent`, `RpTimeSkipEvent`, `RpTimeSkipOfflineEvent`.
 
 ## 9. Связи с другими модами
 
