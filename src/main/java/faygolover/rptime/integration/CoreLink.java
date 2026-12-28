@@ -59,9 +59,14 @@ public final class CoreLink {
         return present() ? CoreBridge.count(player, initial) : initial;
     }
 
-    /** Прокрутить спящему проспанное время (раны, голод, мышцы). */
-    public static void sleepSkip(ServerPlayer player, long seconds) {
-        if (present() && seconds > 0) CoreBridge.sleepSkip(player, seconds);
+    /** Спит ли на самом деле, а не только голосует за ночь: лежащий на койке наяву и без сознания — нет. */
+    public static boolean asleep(ServerPlayer player) {
+        return present() ? CoreBridge.asleep(player) : player.isSleeping();
+    }
+
+    /** Прокрутить игроку время ускоренной ночи (раны, голод, мышцы): проспанное или прожитое без сна. */
+    public static void nightSkip(ServerPlayer player, long seconds, boolean sleeping) {
+        if (present() && seconds > 0) CoreBridge.nightSkip(player, seconds, sleeping);
     }
 
     /** То же для всех, кого нет в сети (тела Medicine). */

@@ -11,67 +11,80 @@ public final class SleepLedgerCheck {
     public static void main(String[] args) {
         // Выход посреди секунды: хвост уходящему, копилка вышедшим — только до него.
         SleepLedger l = new SleepLedger();
-        l.accrue(190, List.of(A, B));
-        eq(9, l.take(A), "leaver tail");
+        l.accrue(190, List.of(A, B), List.of());
+        eq(9, l.takeSlept(A), "leaver tail");
         eq(9, l.takeOffline(), "old offline");
-        l.accrue(10, List.of(B));
-        eq(10, l.take(B), "stayed, fraction kept");
+        l.accrue(10, List.of(B), List.of());
+        eq(10, l.takeSlept(B), "stayed, fraction kept");
         eq(1, l.takeOffline(), "offline after leave");
-        eq(0, l.take(A), "leaver has no more");
-        eq(0, l.take(A) + l.take(B) + l.takeOffline(), "repeat is empty");
+        eq(0, l.takeSlept(A), "leaver has no more");
+        eq(0, l.takeSlept(A) + l.takeSlept(B) + l.takeOffline(), "repeat is empty");
 
         // Вход: старое — вышедшим, вошедшему ничего; бодрствующий дальше не копит.
         l.clear();
-        l.accrue(400, List.of(A));
+        l.accrue(400, List.of(A), List.of());
         eq(20, l.takeOffline(), "entrant gets it as offline");
-        eq(0, l.take(C), "entrant online");
-        l.accrue(400, List.of(A));
-        eq(0, l.take(C), "entrant awake");
-        eq(40, l.take(A), "sleeper keeps all");
+        eq(0, l.takeSlept(C), "entrant online");
+        l.accrue(400, List.of(A), List.of());
+        eq(0, l.takeSlept(C), "entrant awake");
+        eq(40, l.takeSlept(A), "sleeper keeps all");
 
         // Два выхода при пустой общей копилке и возврата при 11 тиках, в сети A не спит: было 22 тика ложного сна.
         l.clear();
         for (int i = 0; i < 2; i++) {
-            eq(0, l.take(A), "awake before leave " + i);
-            l.accrue(11, List.of(B));
+            eq(0, l.takeSlept(A), "awake before leave " + i);
+            l.accrue(11, List.of(B), List.of());
             eq(0, l.takeOffline(), "offline at rejoin " + i);
-            eq(0, l.take(A), "awake at rejoin " + i);
-            l.accrue(9, List.of(B));
+            eq(0, l.takeSlept(A), "awake at rejoin " + i);
+            l.accrue(9, List.of(B), List.of());
             eq(1, l.takeOffline(), "offline second " + i);
-            eq(0, l.take(A), "awake after rejoin " + i);
+            eq(0, l.takeSlept(A), "awake after rejoin " + i);
         }
-        eq(2, l.take(B), "sleeper meanwhile");
+        eq(2, l.takeSlept(B), "sleeper meanwhile");
         // Уснул после возврата: ровно свои секунды, без надбавки и без вычета.
-        l.accrue(19, List.of(A));
-        eq(0, l.take(A), "asleep 19");
-        l.accrue(1, List.of(A));
-        eq(1, l.take(A), "asleep 20");
+        l.accrue(19, List.of(A), List.of());
+        eq(0, l.takeSlept(A), "asleep 19");
+        l.accrue(1, List.of(A), List.of());
+        eq(1, l.takeSlept(A), "asleep 20");
 
         // Дробь своего сна переживает выход и возврат.
         l.clear();
-        l.accrue(15, List.of(A));
-        eq(0, l.take(A), "own fraction");
-        l.accrue(40, List.of());
-        l.accrue(5, List.of(A));
-        eq(1, l.take(A), "own fraction after rejoin");
+        l.accrue(15, List.of(A), List.of());
+        eq(0, l.takeSlept(A), "own fraction");
+        l.accrue(40, List.of(), List.of());
+        l.accrue(5, List.of(A), List.of());
+        eq(1, l.takeSlept(A), "own fraction after rejoin");
 
         // Смена спящих внутри интервала: каждому своё.
         l.clear();
-        l.accrue(100, List.of(A));
-        l.accrue(60, List.of(B));
-        eq(5, l.take(A), "woke");
-        eq(3, l.take(B), "fell asleep");
+        l.accrue(100, List.of(A), List.of());
+        l.accrue(60, List.of(B), List.of());
+        eq(5, l.takeSlept(A), "woke");
+        eq(3, l.takeSlept(B), "fell asleep");
+
+        // Лежал наяву, потом уснул: остаток бодрствования сном не становится, и наоборот.
+        l.clear();
+        l.accrue(35, List.of(B), List.of(A));
+        l.accrue(15, List.of(A, B), List.of());
+        eq(0, l.takeSlept(A), "awake rest is not sleep");
+        eq(1, l.takeAwake(A), "awake seconds");
+        l.accrue(5, List.of(A), List.of());
+        eq(1, l.takeSlept(A), "own sleep only");
+        eq(0, l.takeAwake(A), "sleep is not awake");
+        l.accrue(5, List.of(), List.of(A));
+        eq(1, l.takeAwake(A), "awake fraction kept");
+        eq(2, l.takeSlept(B), "sleeper beside");
 
         // Пауза и обычный ход ничего не добавляют, накопленное не портят.
         DayCycle paused = new DayCycle(23500, 12500, 144000, 72000, 0, 11000 / 3600.0);
         l.clear();
-        l.accrue(30, List.of(A));
-        for (int i = 0; i < 1000; i++) l.accrue(paused.sleepExtra(15000, paused.advance(15000, 1)), List.of(A));
-        l.accrue(-5, List.of(A));
-        l.accrue(Double.NaN, List.of(A));
-        eq(1, l.take(A), "pause");
-        l.accrue(10, List.of(A));
-        eq(1, l.take(A), "fraction over pause");
+        l.accrue(30, List.of(A), List.of());
+        for (int i = 0; i < 1000; i++) l.accrue(paused.sleepExtra(15000, paused.advance(15000, 1)), List.of(A), List.of());
+        l.accrue(-5, List.of(A), List.of());
+        l.accrue(Double.NaN, List.of(A), List.of());
+        eq(1, l.takeSlept(A), "pause");
+        l.accrue(10, List.of(A), List.of());
+        eq(1, l.takeSlept(A), "fraction over pause");
 
         // Случайные входы, выходы, подъёмы: спящий получает ровно целые секунды своего сна,
         // вышедший — своё отсутствие с погрешностью меньше секунды.
@@ -96,15 +109,15 @@ public final class SleepLedgerCheck {
                         slept[i] += extra;
                     }
                 }
-                l.accrue(extra, asleep);
+                l.accrue(extra, asleep, List.of());
                 int who = r.nextInt(5);
                 boolean change = r.nextInt(15) == 0;
                 if (change || tick == 2999) {
-                    for (int i = 0; i < 5; i++) if (on[i]) got[i] += l.take(ids[i]);
+                    for (int i = 0; i < 5; i++) if (on[i]) got[i] += l.takeSlept(ids[i]);
                     long off = l.takeOffline();
                     for (int i = 0; i < 5; i++) if (!on[i]) gotAway[i] += off;
                 } else if (tick % 20 == 0) {
-                    for (int i = 0; i < 5; i++) if (on[i]) got[i] += l.take(ids[i]);
+                    for (int i = 0; i < 5; i++) if (on[i]) got[i] += l.takeSlept(ids[i]);
                 }
                 if (change) {
                     if (!on[who]) {

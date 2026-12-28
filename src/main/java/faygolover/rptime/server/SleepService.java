@@ -29,11 +29,14 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Сон вместо ванильного пропуска ночи (план §5). Ночь идёт со скоростью сна, только когда спят все игроки в выживании
- * и приключении; ГМы (творческий, наблюдатель), мёртвые, исключённые на ночь и те, кого моды семейства велят не считать
+ * Сон вместо ванильного пропуска ночи (план §5). Ночь идёт со скоростью сна, только когда за это все игроки в выживании
+ * и приключении и хотя бы один из них спит на самом деле; ГМы (творческий, наблюдатель), мёртвые, исключённые на ночь и те, кого моды семейства велят не считать
  * (клиническая смерть Medicine), в счёт не входят. Кто-то встал — сразу обычный ход.
  * <p>
- * Пока ускорено, раз в секунду спящим прокручивается «лишнее» время (раны, голод, мышцы — через RP Core); вышедшим
+ * Голос и сон — разное: больничная койка голосует «спит» и наяву. Голос — {@code RpSleepCountEvent}, сон —
+ * {@link CoreLink#asleep}. Лежащему наяву время ночи прокручивается как обычное, без сна.
+ * <p>
+ * Пока ускорено, раз в секунду голосовавшим прокручивается «лишнее» время (раны, голод, мышцы — через RP Core); вышедшим
  * (тела Medicine) — одним разом, когда ускорение кончится или сменится состав (вход, выход, подъём, остановка). Ванилла сама будит спящих утром; если утро настало, а они
  * ещё спят (гроза), будим сами.
  */
@@ -41,7 +44,10 @@ public final class SleepService {
     private SleepService() {}
 
     private static final Set<UUID> EXCLUDED = new HashSet<>();
+    /** Голосуют за ночь и спят. */
     private static final List<ServerPlayer> SLEEPERS = new ArrayList<>();
+    /** Голосуют за ночь, но не спят (больничная койка наяву). */
+    private static final List<ServerPlayer> RESTING = new ArrayList<>();
     private static final List<ServerPlayer> BLOCKERS = new ArrayList<>();
     private static final SleepLedger LEDGER = new SleepLedger();
 
@@ -53,8 +59,11 @@ public final class SleepService {
     private static int notifyTimer;
 
     public static void onServerTick(TickEvent.ServerTickEvent e) {
-        if (e.phase != TickEvent.Phase.END) return;
         MinecraftServer server = e.getServer();
+        if (e.phase == TickEvent.Phase.START) {
+            recheck(server);
+            return;
+        }
         TimeService.tick();
         if (TimeService.server() == null) return;
         accrue();
@@ -76,14 +85,13 @@ public final class SleepService {
         }
 
         tally(server);
-        boolean daylight = server.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT);
-        // Как в ванилле: спать до утра — только ночью или в грозу (больничная койка «спит» и днём).
-        boolean sleepTime = !day || overworld.isThundering();
-        boolean all = !SLEEPERS.isEmpty() && BLOCKERS.isEmpty() && daylight && sleepTime && !TimeService.paused();
-        if (all && !accelerating) {
-            accelerating = true;
-            flushTimer = 0;
-            TimeService.takeExtraTicks();
+        boolean all = agreed(server);
+        if (all) {
+            if (!accelerating) {
+                accelerating = true;
+                flushTimer = 0;
+                TimeService.takeExtraTicks();
+            }
             TimeService.setSleeping(true);
         } else if (!all && accelerating) {
             // Ванилла будит на рассвете чуть раньше начала дня; вечером после 12500 ещё светло, но это не утро.
@@ -97,37 +105,67 @@ public final class SleepService {
         notifyInactive(server, all);
     }
 
-    /** Кто как считается сейчас — в {@link #SLEEPERS} и {@link #BLOCKERS}. */
+    /**
+     * Перед ходом времени: между тиками могли разбудить, войти, выйти или прокрутить время командой. Состав считаем
+     * заново, чтобы тик достался тем, кто его проживёт, а несогласная ночь не прошла ещё один быстрый тик. Конец
+     * ускорения (утро, погода) — по-прежнему в конце тика.
+     */
+    private static void recheck(MinecraftServer server) {
+        if (!accelerating || TimeService.server() == null) return;
+        accrue();
+        tally(server);
+        TimeService.setSleeping(TimeConfig.SLEEP_ENABLED.get() && agreed(server));
+    }
+
+    /** Можно ли ускорять ночь при последнем подсчёте. Как в ванилле: спать до утра — только ночью или в грозу. */
+    private static boolean agreed(MinecraftServer server) {
+        ServerLevel overworld = server.overworld();
+        return !SLEEPERS.isEmpty() && BLOCKERS.isEmpty() && !TimeService.paused()
+                && server.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT)
+                && (!TimeService.cycle().isDay(overworld.getDayTime()) || overworld.isThundering());
+    }
+
+    /** Кто как считается сейчас — в {@link #SLEEPERS}, {@link #RESTING} и {@link #BLOCKERS}. */
     private static void tally(MinecraftServer server) {
         SLEEPERS.clear();
+        RESTING.clear();
         BLOCKERS.clear();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             if (p.isSpectator() || p.isCreative() || p.isDeadOrDying() || EXCLUDED.contains(p.getUUID())) continue;
             CoreLink.Count c = CoreLink.count(p, p.isSleepingLongEnough() ? CoreLink.Count.SLEEPING : CoreLink.Count.BLOCKS);
-            if (c == CoreLink.Count.SLEEPING) SLEEPERS.add(p);
+            if (c == CoreLink.Count.SLEEPING) (CoreLink.asleep(p) ? SLEEPERS : RESTING).add(p);
             else if (c == CoreLink.Count.BLOCKS) BLOCKERS.add(p);
         }
     }
 
-    /** Лишнее время с прошлого раза — тем, кто спал (последний подсчёт), и вышедшим. Звать до смены состава. */
+    /** Лишнее время с прошлого раза — по последнему подсчёту: спавшим, лежавшим наяву и вышедшим. Звать до смены состава. */
     private static void accrue() {
         double ticks = TimeService.takeExtraTicks();
         if (ticks <= 0) return;
-        List<UUID> ids = new ArrayList<>(SLEEPERS.size());
-        for (ServerPlayer p : SLEEPERS) ids.add(p.getUUID());
-        LEDGER.accrue(ticks, ids);
+        LEDGER.accrue(ticks, ids(SLEEPERS), ids(RESTING));
     }
 
-    /** Целые секунды — тем, кто их проспал, даже если уже встал. Мёртвому тело не крутим. */
+    private static List<UUID> ids(List<ServerPlayer> players) {
+        List<UUID> ids = new ArrayList<>(players.size());
+        for (ServerPlayer p : players) ids.add(p.getUUID());
+        return ids;
+    }
+
+    /** Целые секунды — тем, кто их прожил, во сне или наяву, даже если уже встал. Мёртвому тело не крутим. */
     private static void deliver(MinecraftServer server) {
         for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) {
-            long seconds = LEDGER.take(p.getUUID());
-            if (!p.isDeadOrDying()) CoreLink.sleepSkip(p, seconds);
+            long slept = LEDGER.takeSlept(p.getUUID()), awake = LEDGER.takeAwake(p.getUUID());
+            if (p.isDeadOrDying()) continue;
+            CoreLink.nightSkip(p, slept, true);
+            CoreLink.nightSkip(p, awake, false);
         }
     }
 
-    /** Закрыть интервал старому составу: спавшим — их секунды, вышедшим — копилку. Повторный вызов ничего не даёт. */
-    private static void close(MinecraftServer server) {
+    /**
+     * Закрыть интервал старому составу: каждому — его секунды, вышедшим — копилку. Повторный вызов ничего не даёт,
+     * в том числе из слушателя прокрутки: счёт списан до рассылки.
+     */
+    static void closeInterval(MinecraftServer server) {
         accrue();
         deliver(server);
         CoreLink.sleepSkipOffline(server, LEDGER.takeOffline());
@@ -135,37 +173,38 @@ public final class SleepService {
 
     /** Ведущий сейчас прокрутит или остановит время: проспанное до команды отдать до неё ({@code RpTimeBoundaryEvent} Core). */
     public static void onTimeBoundary(MinecraftServer server) {
-        if (TimeService.server() != null) close(server);
+        if (TimeService.server() != null) closeInterval(server);
     }
 
     /** HIGHEST: до того как Medicine снимет заглушку, а Needs сверит отметку ночи. */
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent e) {
         if (!(e.getEntity() instanceof ServerPlayer p) || TimeService.server() == null) return;
-        close(p.server);
+        closeInterval(p.server);
     }
 
     /** HIGHEST: до того как Medicine оставит заглушку, а Needs запомнит отметку ночи. */
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         if (!(e.getEntity() instanceof ServerPlayer p) || TimeService.server() == null) return;
-        close(p.server);
+        closeInterval(p.server);
         SLEEPERS.removeIf(s -> s.getUUID().equals(p.getUUID()));
+        RESTING.removeIf(s -> s.getUUID().equals(p.getUUID()));
     }
 
     /** HIGHEST: встаёт с кровати (рассвет, удар, выход) — хвост отдать, пока он для всех ещё спит. */
     public static void onWakeUp(PlayerWakeUpEvent e) {
-        if (accelerating && e.getEntity() instanceof ServerPlayer p) close(p.server);
+        if (accelerating && e.getEntity() instanceof ServerPlayer p) closeInterval(p.server);
     }
 
     /** HIGHEST: до сохранения игроков и мира. */
     public static void onServerStopping(ServerStoppingEvent e) {
-        if (TimeService.server() != null) close(e.getServer());
+        if (TimeService.server() != null) closeInterval(e.getServer());
     }
 
     /** Конец ускорения: остаток спавшим, копилку вышедшим; утро — разбудить, погода, событие конца сна. */
     private static void stop(MinecraftServer server, boolean morning) {
         accelerating = false;
         TimeService.setSleeping(false);
-        close(server);
+        closeInterval(server);
         if (!morning) return;
         ServerLevel overworld = server.overworld();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
@@ -178,7 +217,7 @@ public final class SleepService {
 
     /** Строка над хотбаром: «Спят: 2 из 3» или «Все спят — ночь идёт быстрее». Только при смене. */
     private static void announce(boolean all) {
-        int sleepers = SLEEPERS.size(), total = sleepers + BLOCKERS.size();
+        int sleepers = SLEEPERS.size(), total = sleepers + RESTING.size() + BLOCKERS.size();
         if (sleepers == lastSleepers && total == lastTotal && all == lastAll) return;
         lastSleepers = sleepers;
         lastTotal = total;
@@ -187,6 +226,7 @@ public final class SleepService {
         Component msg = all ? Component.translatable("rptime.sleep.all")
                 : Component.translatable("rptime.sleep.status", sleepers, total);
         for (ServerPlayer p : SLEEPERS) p.displayClientMessage(msg, true);
+        for (ServerPlayer p : RESTING) p.displayClientMessage(msg, true);
         for (ServerPlayer p : BLOCKERS) p.displayClientMessage(msg, true);
     }
 
@@ -238,6 +278,7 @@ public final class SleepService {
     public static void onServerStopped(ServerStoppedEvent e) {
         EXCLUDED.clear();
         SLEEPERS.clear();
+        RESTING.clear();
         BLOCKERS.clear();
         accelerating = false;
         wasDay = true;

@@ -115,6 +115,8 @@ public final class TimeService {
     /** Поставить или снять свою паузу (её же видит Core, если мы источник). */
     public static void setPaused(boolean paused) {
         if (server == null) return;
+        // Пока время для всех ещё идёт: паузу моды читают прямо из состояния.
+        SleepService.closeInterval(server);
         state().setPaused(paused);
         tick();
         refresh();
@@ -123,6 +125,18 @@ public final class TimeService {
     /** Пересобрать сутки из конфига и мира, разослать клиентам. Звать после любой смены. */
     public static void refresh() {
         if (server == null) return;
+        DayCycle next = build();
+        if (next.dayTicks() != cycle.dayTicks() || next.nightTicks() != cycle.nightTicks() || next.paused() != cycle.paused()) {
+            // Накопленное сном отдать по прежней длине суток. Слушатель мог сменить настройки — собираем заново.
+            SleepService.closeInterval(server);
+            next = build();
+        }
+        cycle = next;
+        TimeNetwork.sendToAll(server, new CyclePacket(cycle));
+    }
+
+    /** Сутки по конфигу, миру, паузе и сну. */
+    private static DayCycle build() {
         TimeState s = state();
         long day = s.dayTicks > 0 ? s.dayTicks : minutesToTicks(TimeConfig.DAY_MINUTES.get());
         long night = s.nightTicks > 0 ? s.nightTicks : minutesToTicks(TimeConfig.NIGHT_MINUTES.get());
@@ -132,8 +146,7 @@ public final class TimeService {
         boolean stopped = s.paused || corePaused;
         DayCycle base = new DayCycle(dayStart, nightStart, day, night, stopped ? 0 : s.speed, 0);
         // Ночь во сне: ночь целиком (в тиках времени суток) — за длину ночи во сне.
-        cycle = sleeping && !stopped ? base.withSleepRate((double) base.nightLength() / sleepTicks()) : base;
-        TimeNetwork.sendToAll(server, new CyclePacket(cycle));
+        return sleeping && !stopped ? base.withSleepRate((double) base.nightLength() / sleepTicks()) : base;
     }
 
     static long minutesToTicks(double minutes) {

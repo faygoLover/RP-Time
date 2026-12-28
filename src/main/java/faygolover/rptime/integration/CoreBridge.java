@@ -55,8 +55,23 @@ final class CoreBridge {
         return CoreLink.Count.valueOf(e.count().name());
     }
 
-    static void sleepSkip(ServerPlayer player, long seconds) {
-        MinecraftForge.EVENT_BUS.post(new RpTimeSkipEvent(player, seconds, true, RpTimeSkipEvent.Scope.ALL));
+    /** Есть ли в Core {@code asleep} (0.14.0+). */
+    private static boolean asleepKnown = true;
+
+    static boolean asleep(ServerPlayer player) {
+        if (RpCoreAPI.unconscious(player)) return false;
+        if (asleepKnown) {
+            try {
+                return RpCoreAPI.asleep(player);
+            } catch (NoSuchMethodError old) {
+                asleepKnown = false;
+            }
+        }
+        return player.isSleeping() || RpCoreAPI.postureSleeping(player);
+    }
+
+    static void nightSkip(ServerPlayer player, long seconds, boolean sleeping) {
+        MinecraftForge.EVENT_BUS.post(new RpTimeSkipEvent(player, seconds, sleeping, RpTimeSkipEvent.Scope.ALL));
     }
 
     static void sleepSkipOffline(MinecraftServer server, long seconds) {
