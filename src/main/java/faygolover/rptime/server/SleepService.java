@@ -57,8 +57,12 @@ public final class SleepService {
     private static boolean lastAll;
     private static int flushTimer;
     private static int notifyTimer;
-    /** Сколько рассылок онлайну идёт сейчас: слушатель прокрутки может разбудить игрока, и граница придёт внутри. */
-    private static int delivering;
+    /** Идёт рассылка: слушатель прокрутки может разбудить игрока, и граница придёт внутри. */
+    private static boolean delivering;
+    /** После онлайна отдать и вышедшим: интервал закрывают, снаружи или вложенной границей. */
+    private static boolean closeOffline;
+    /** Вложенная граница начислила новое время, нужен ещё проход. */
+    private static boolean accrued;
 
     public static void onServerTick(TickEvent.ServerTickEvent e) {
         MinecraftServer server = e.getServer();
@@ -102,7 +106,7 @@ public final class SleepService {
         }
         if (accelerating && ++flushTimer >= 20) {
             flushTimer = 0;
-            deliver(server);
+            deliver(server, false);
         }
         announce(all);
         notifyInactive(server, all);
@@ -142,10 +146,11 @@ public final class SleepService {
     }
 
     /** Лишнее время с прошлого раза — по последнему подсчёту: спавшим, лежавшим наяву и вышедшим. Звать до смены состава. */
-    private static void accrue() {
+    private static boolean accrue() {
         double ticks = TimeService.takeExtraTicks();
-        if (ticks <= 0) return;
+        if (ticks <= 0) return false;
         LEDGER.accrue(ticks, ids(SLEEPERS), ids(RESTING));
+        return true;
     }
 
     private static List<UUID> ids(List<ServerPlayer> players) {
@@ -154,30 +159,51 @@ public final class SleepService {
         return ids;
     }
 
-    /** Целые секунды — тем, кто их прожил, во сне или наяву, даже если уже встал. Мёртвому тело не крутим. */
-    private static void deliver(MinecraftServer server) {
-        delivering++;
+    /**
+     * Единственная рассылка, без рекурсии: граница из слушателя прокрутки только отмечается в {@link #closeInterval}.
+     * Вышедшим — после всего онлайна и только если интервал закрывают. Второй проход — лишь когда по ходу начислено новое.
+     */
+    private static void deliver(MinecraftServer server, boolean close) {
+        delivering = true;
+        closeOffline = close;
         try {
-            for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) {
-                long slept = LEDGER.takeSlept(p.getUUID()), awake = LEDGER.takeAwake(p.getUUID());
-                if (p.isDeadOrDying()) continue;
-                CoreLink.nightSkip(p, slept, true);
-                CoreLink.nightSkip(p, awake, false);
-            }
+            do {
+                do {
+                    accrued = false;
+                    for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) give(p);
+                } while (accrued);
+                if (closeOffline) CoreLink.sleepSkipOffline(server, LEDGER.takeOffline());
+            } while (accrued);
         } finally {
-            delivering--;
+            delivering = false;
+            closeOffline = false;
+            accrued = false;
         }
     }
 
     /**
-     * Закрыть интервал старому составу: каждому — его секунды, вышедшим — копилку. Повторный вызов ничего не даёт,
-     * в том числе из слушателя прокрутки: счёт списан до рассылки. Вложенный вызов отдаёт только онлайну, копилка
-     * вышедших ждёт конца внешней рассылки: офлайн всегда после онлайна.
+     * Целые секунды — тому, кто их прожил, во сне или наяву, даже если уже встал. Мёртвому тело не крутим. Каждый счёт
+     * списан до своего события: игрок, вышедший из слушателя, второй раз не получит, а остаток заберёт в onLogout.
+     */
+    private static void give(ServerPlayer p) {
+        long slept = LEDGER.takeSlept(p.getUUID());
+        if (!p.isDeadOrDying()) CoreLink.nightSkip(p, slept, true);
+        long awake = LEDGER.takeAwake(p.getUUID());
+        if (!p.isDeadOrDying()) CoreLink.nightSkip(p, awake, false);
+    }
+
+    /**
+     * Закрыть интервал старому составу: каждому — его секунды, вышедшим — копилку. Из слушателя прокрутки не рассылает:
+     * начисляет и просит идущую рассылку закрыть вышедших после онлайна.
      */
     static void closeInterval(MinecraftServer server) {
-        accrue();
-        deliver(server);
-        if (delivering == 0) CoreLink.sleepSkipOffline(server, LEDGER.takeOffline());
+        boolean fresh = accrue();
+        if (delivering) {
+            accrued |= fresh;
+            closeOffline = true;
+            return;
+        }
+        deliver(server, true);
     }
 
     /**
@@ -198,6 +224,7 @@ public final class SleepService {
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         if (!(e.getEntity() instanceof ServerPlayer p) || TimeService.server() == null) return;
         closeInterval(p.server);
+        give(p); // выход из слушателя прокрутки: идущая рассылка до него могла не дойти
         SLEEPERS.removeIf(s -> s.getUUID().equals(p.getUUID()));
         RESTING.removeIf(s -> s.getUUID().equals(p.getUUID()));
     }
