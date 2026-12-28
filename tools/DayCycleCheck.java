@@ -35,6 +35,10 @@ public final class DayCycleCheck {
         // Единицы: отрезок времени суток в тиках обычного хода.
         near(144000, c.baseTicks(-500, 12500), 1e-3, "day");
         near(72000, c.baseTicks(12500, 23500), 1e-3, "night");
+        // Как CoreBridge.secondsBetween: ночь — ровно час и на сотые сутки, через 24000 — без скачка.
+        near(3600, c.baseTicks(12500, 23500) / 20.0, 1e-6, "night seconds");
+        near(3600, c.baseTicks(2412500, 2423500) / 20.0, 1e-6, "night seconds, day 100");
+        near(1000 / c.dayRate() + 500 / c.nightRate(), c.baseTicks(23000, 24500), 1e-3, "over 24000");
         near(216000 * 2, c.baseTicks(777, 48777), 1e-3, "two days");
         near(10 / c.dayRate() + 10 / c.nightRate(), c.baseTicks(12490, 12510), 1e-3, "dusk");
         near(10 / c.dayRate() + 10 / c.nightRate(), c.baseTicks(23490, 23510), 1e-3, "dawn");

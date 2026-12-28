@@ -45,6 +45,12 @@ final class CoreBridge {
                 public boolean isNight(long dayTime) {
                     return !faygolover.rptime.server.TimeService.cycle().isDay(dayTime);
                 }
+
+                /** Без {@code /time speed} и сна, как и {@link #dayLengthSeconds}. Старый Core метод не зовёт. */
+                @Override
+                public double secondsBetween(long from, long to) {
+                    return faygolover.rptime.server.TimeService.cycle().baseTicks(from, to) / 20.0;
+                }
             });
         } catch (NoClassDefFoundError | NoSuchMethodError old) {
             try {

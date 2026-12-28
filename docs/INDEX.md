@@ -4,7 +4,7 @@
 **Руками не править**: пересоздаётся скриптом. Смысл, потоки работы и рецепты — в `docs/MAP.md`.
 Разбор по шаблонам, без компиляции: необычно оформленная регистрация может отсутствовать в списках.
 
-Всего: 23 файлов, 1909 строк Java.
+Всего: 23 файлов, 1915 строк Java.
 
 ## 1. Пакеты
 
@@ -15,7 +15,7 @@
 | `faygolover.rptime.client` | 2 | 104 |
 | `faygolover.rptime.command` | 1 | 186 |
 | `faygolover.rptime.core` | 4 | 301 |
-| `faygolover.rptime.integration` | 2 | 199 |
+| `faygolover.rptime.integration` | 2 | 205 |
 | `faygolover.rptime.mixin` | 5 | 149 |
 | `faygolover.rptime.network` | 2 | 68 |
 | `faygolover.rptime.server` | 4 | 734 |
@@ -43,7 +43,7 @@
 - `SleepLedger`, 71 — Кому сколько «лишнего» времени ускоренной ночи причитается, без Minecraft.
 
 ### `faygolover.rptime.integration`
-- `CoreBridge`, 117 — Вызовы RP Core.
+- `CoreBridge`, 123 — Вызовы RP Core.
 - `CoreLink`, 82 — Мягкая связь с RP Core.
 
 ### `faygolover.rptime.mixin`

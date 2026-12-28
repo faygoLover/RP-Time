@@ -90,7 +90,8 @@ Core; длительности — `core/Durations` (`2h`, `90m`).
   конфликтовать. Ванильный `/time set` оставлен рабочим намеренно.
 - **Единицы.** Часы: 24000 тиков времени суток. `seconds` в событиях прокрутки — секунды обычного хода (сутки =
   `dayLengthSeconds`, без `speed`). Тело за реальный тик само проживает `speed` тиков обычного хода, поэтому добавка
-  сна = `baseTicks(from, to) − speed`, не меньше 0 (`DayCycle.sleepExtra`).
+  сна = `baseTicks(from, to) − speed`, не меньше 0 (`DayCycle.sleepExtra`). Команды `/rptime add|set|sleep` Core берут
+  секунды отсюда же: `TimeSource.secondsBetween` в `CoreBridge` = `baseTicks(from, to) / 20`.
 - **Интервал сна закрывается и до команд `/rptime add|set|sleep|player|pause`** — по `RpTimeBoundaryEvent` Core (0.18.1+,
   на старом Core подписки нет): `SleepService.onTimeBoundary`. Иначе накопленное вышедшим ушло бы после времени команды.
   Тем же событием Core предупреждает, что спящий в позе проснётся, встанет или сменит её. Слушатель прокрутки сам может
