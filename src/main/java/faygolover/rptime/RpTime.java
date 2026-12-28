@@ -6,6 +6,7 @@ import faygolover.rptime.network.TimeNetwork;
 import faygolover.rptime.server.TimeService;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
@@ -37,6 +38,11 @@ public class RpTime {
         bus.addListener(TimeService::onLogin);
         bus.addListener(faygolover.rptime.server.SleepService::onServerTick);
         bus.addListener(faygolover.rptime.server.SleepService::onServerStopped);
+        // Раньше всех: интервал сна закрывается старому составу до заглушек Medicine и отметки Needs.
+        bus.addListener(EventPriority.HIGHEST, faygolover.rptime.server.SleepService::onLogin);
+        bus.addListener(EventPriority.HIGHEST, faygolover.rptime.server.SleepService::onLogout);
+        bus.addListener(EventPriority.HIGHEST, faygolover.rptime.server.SleepService::onWakeUp);
+        bus.addListener(EventPriority.HIGHEST, faygolover.rptime.server.SleepService::onServerStopping);
         bus.addListener(faygolover.rptime.server.GrowthService::onCropGrow);
         DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> bus.addListener(faygolover.rptime.client.ClientTime::onLoggingOut));
     }

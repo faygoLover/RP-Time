@@ -73,7 +73,7 @@ public record DayCycle(int dayStart, int nightStart, long dayTicks, long nightTi
 
     /** День ли в это время суток (любое число, берётся по модулю суток). */
     public boolean isDay(double time) {
-        return mod(time - dayStart) < dayLength() - EPS;
+        return position(time, dayStart) < dayLength() - EPS;
     }
 
     /**
@@ -88,7 +88,7 @@ public record DayCycle(int dayStart, int nightStart, long dayTicks, long nightTi
         for (int i = 0; i < 8 && left > 0; i++) {
             boolean day = isDay(time);
             double rate = (day ? dayRate() : nightRate()) * speed;
-            double pos = mod(time - (day ? dayStart : nightStart));
+            double pos = position(time, day ? dayStart : nightStart);
             double toEdge = (day ? dayLength() : nightLength()) - pos;
             double need = toEdge / rate;
             if (need >= left) return time + rate * left;
@@ -98,12 +98,53 @@ public record DayCycle(int dayStart, int nightStart, long dayTicks, long nightTi
         return time;
     }
 
+    /**
+     * За сколько реальных тиков обычного хода (без множителя и сна) время суток проходит от {@code from} до {@code to}.
+     * Стык дня и ночи внутри отрезка учтён: каждая часть — по своей скорости. Назад — 0.
+     */
+    public double baseTicks(double from, double to) {
+        double left = to - from;
+        if (!(left > 0)) return 0;
+        double days = Math.floor(left / DAY);
+        double ticks = days * (dayTicks + nightTicks);
+        left -= days * DAY;
+        double time = from;
+        // Меньше суток — не больше трёх частей.
+        for (int i = 0; i < 4 && left > 0; i++) {
+            boolean day = isDay(time);
+            double toEdge = (day ? dayLength() : nightLength()) - position(time, day ? dayStart : nightStart);
+            double part = Math.min(left, toEdge);
+            ticks += part / (day ? dayRate() : nightRate());
+            time += part;
+            left -= part;
+        }
+        return ticks;
+    }
+
+    /**
+     * «Лишнее» время сна за один реальный тик, в тиках обычного хода: сколько прошло по часам минус то, что тело и так
+     * прожило за этот тик ({@link #speed}). Сон медленнее обычного хода — 0: прожитое назад не отнять.
+     */
+    public double sleepExtra(double from, double to) {
+        return sleeping() ? Math.max(0, baseTicks(from, to) - speed) : 0;
+    }
+
+    /** Ночь, и до рассвета ближе, чем до заката. */
+    public boolean nearDawn(double time) {
+        return !isDay(time) && position(time, nightStart) * 2 > nightLength();
+    }
+
     /** Реальных тиков на полные сутки при текущем множителе; при паузе — бесконечность. */
     public double realTicksPerDay() {
         return speed <= 0 ? Double.POSITIVE_INFINITY : (dayTicks + nightTicks) / speed;
     }
 
     private static final double EPS = 1e-6;
+
+    /** Сколько прошло от {@code start}, от -EPS до суток: чуть не дошли из-за округления — уже на стыке, а не сутки спустя. */
+    private static double position(double time, int start) {
+        return mod(time - start + EPS) - EPS;
+    }
 
     private static double mod(double v) {
         double r = v % DAY;

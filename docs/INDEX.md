@@ -4,26 +4,26 @@
 **Руками не править**: пересоздаётся скриптом. Смысл, потоки работы и рецепты — в `docs/MAP.md`.
 Разбор по шаблонам, без компиляции: необычно оформленная регистрация может отсутствовать в списках.
 
-Всего: 22 файлов, 1552 строк Java.
+Всего: 23 файлов, 1688 строк Java.
 
 ## 1. Пакеты
 
 | Пакет | Файлов | Строк |
 |---|---:|---:|
-| `faygolover.rptime` | 2 | 115 |
+| `faygolover.rptime` | 2 | 121 |
 | `faygolover.rptime.api` | 1 | 47 |
 | `faygolover.rptime.client` | 2 | 104 |
 | `faygolover.rptime.command` | 1 | 186 |
-| `faygolover.rptime.core` | 3 | 188 |
+| `faygolover.rptime.core` | 4 | 281 |
 | `faygolover.rptime.integration` | 2 | 125 |
 | `faygolover.rptime.mixin` | 5 | 149 |
 | `faygolover.rptime.network` | 2 | 68 |
-| `faygolover.rptime.server` | 4 | 570 |
+| `faygolover.rptime.server` | 4 | 607 |
 
 ## 2. Классы
 
 ### `faygolover.rptime`
-- `RpTime`, 49 — RP Time — день и ночь своей длины, скорость и пауза времени, ускоренная ночь во сне, растения по игровому времени, часы на табличках (план — docs/00_plan.md).
+- `RpTime`, 55 — RP Time — день и ночь своей длины, скорость и пауза времени, ускоренная ночь во сне, растения по игровому времени, часы на табличках (план — docs/00_plan.md).
 - `TimeConfig`, 66 — Конфиг RP Time: config/rptime-common.toml.
 
 ### `faygolover.rptime.api`
@@ -38,8 +38,9 @@
 
 ### `faygolover.rptime.core`
 - `Clock`, 32 — Часы по времени суток: 0 тиков = 6:00, 1000 тиков = час (как у часов PCD и SovietEra).
-- `DayCycle` (record), 113 — Ход времени суток без Minecraft: сколько тиков времени суток проходит за реальные тики.
+- `DayCycle` (record), 154 — Ход времени суток без Minecraft: сколько тиков времени суток проходит за реальные тики.
 - `Durations`, 43 — Длительности в командах — как в /rptime RP Core: 2h, 90m, 1h30m, 45s, просто число — часы.
+- `SleepLedger`, 52 — Кому сколько «лишнего» времени сна причитается, без Minecraft.
 
 ### `faygolover.rptime.integration`
 - `CoreBridge`, 54 — Вызовы RP Core.
@@ -58,11 +59,11 @@
 
 ### `faygolover.rptime.server`
 - `GrowthService`, 75 — Растения растут по игровому времени (план §7): пшеница в среднем за wheat_days игровых суток, остальные — в той же пропорции к ванилле.
-- `SleepService`, 208 — Сон вместо ванильного пропуска ночи (план §5).
+- `SleepService`, 245 — Сон вместо ванильного пропуска ночи (план §5).
 - `TimeService`, 187 — Ход времени на сервере.
 - `TimeState`, 100 — Что ведущий поменял командами — хранится в мире (data/rptime.dat), переживает перезапуск.
 
-Классов без описания: 0 из 22.
+Классов без описания: 0 из 23.
 
 ## 3. Подписки на события
 
@@ -72,10 +73,13 @@
 | `ClientPlayerNetworkEvent.LoggingOut` | `ClientTime.onLoggingOut` |
 | `FMLCommonSetupEvent` | `RpTime.commonSetup` |
 | `ModConfigEvent.Reloading` | `TimeService.onConfigReload` |
-| `PlayerEvent.PlayerLoggedInEvent` | `TimeService.onLogin` |
+| `PlayerEvent.PlayerLoggedInEvent` | `SleepService.onLogin`, `TimeService.onLogin` |
+| `PlayerEvent.PlayerLoggedOutEvent` | `SleepService.onLogout` |
+| `PlayerWakeUpEvent` | `SleepService.onWakeUp` |
 | `RegisterCommandsEvent` | `TimeCommands.register` |
 | `ServerStartedEvent` | `TimeService.onServerStarted` |
 | `ServerStoppedEvent` | `SleepService.onServerStopped`, `TimeService.onServerStopped` |
+| `ServerStoppingEvent` | `SleepService.onServerStopping` |
 | `TickEvent.ServerTickEvent` | `SleepService.onServerTick` |
 
 ## 4. Сеть

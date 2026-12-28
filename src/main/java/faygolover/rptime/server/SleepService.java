@@ -2,6 +2,7 @@ package faygolover.rptime.server;
 
 import faygolover.rptime.TimeConfig;
 import faygolover.rptime.core.DayCycle;
+import faygolover.rptime.core.SleepLedger;
 import faygolover.rptime.integration.CoreLink;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
@@ -16,7 +17,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameRules;
 import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerWakeUpEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -30,7 +34,7 @@ import java.util.UUID;
  * (клиническая смерть Medicine), в счёт не входят. Кто-то встал — сразу обычный ход.
  * <p>
  * Пока ускорено, раз в секунду спящим прокручивается «лишнее» время (раны, голод, мышцы — через RP Core); вышедшим
- * (тела Medicine) — одним разом, когда ускорение кончится. Ванилла сама будит спящих утром; если утро настало, а они
+ * (тела Medicine) — одним разом, когда ускорение кончится или сменится состав (вход, выход, подъём, остановка). Ванилла сама будит спящих утром; если утро настало, а они
  * ещё спят (гроза), будим сами.
  */
 public final class SleepService {
@@ -39,14 +43,13 @@ public final class SleepService {
     private static final Set<UUID> EXCLUDED = new HashSet<>();
     private static final List<ServerPlayer> SLEEPERS = new ArrayList<>();
     private static final List<ServerPlayer> BLOCKERS = new ArrayList<>();
+    private static final SleepLedger LEDGER = new SleepLedger();
 
     private static boolean accelerating;
     private static boolean wasDay = true;
     private static int lastSleepers = -1, lastTotal = -1;
     private static boolean lastAll;
     private static int flushTimer;
-    private static double pendingTicks;
-    private static long offlineSeconds;
     private static int notifyTimer;
 
     public static void onServerTick(TickEvent.ServerTickEvent e) {
@@ -54,6 +57,7 @@ public final class SleepService {
         MinecraftServer server = e.getServer();
         TimeService.tick();
         if (TimeService.server() == null) return;
+        accrue();
         ServerLevel overworld = server.overworld();
         DayCycle cycle = TimeService.cycle();
         long dayTime = overworld.getDayTime();
@@ -82,11 +86,12 @@ public final class SleepService {
             TimeService.takeExtraTicks();
             TimeService.setSleeping(true);
         } else if (!all && accelerating) {
-            stop(server, overworld.isDay() || day);
+            // Ванилла будит на рассвете чуть раньше начала дня; вечером после 12500 ещё светло, но это не утро.
+            stop(server, day || overworld.isDay() && cycle.nearDawn(dayTime));
         }
         if (accelerating && ++flushTimer >= 20) {
             flushTimer = 0;
-            flush(SLEEPERS);
+            deliver(server);
         }
         announce(all);
         notifyInactive(server, all);
@@ -104,25 +109,58 @@ public final class SleepService {
         }
     }
 
-    /** Накопленное «лишнее» время — спящим сейчас, и в копилку вышедшим. */
-    private static void flush(List<ServerPlayer> sleepers) {
-        pendingTicks += TimeService.takeExtraTicks();
-        long seconds = (long) Math.floor(pendingTicks / 20);
-        if (seconds <= 0) return;
-        pendingTicks -= seconds * 20;
-        for (ServerPlayer p : sleepers) CoreLink.sleepSkip(p, seconds);
-        offlineSeconds += seconds;
+    /** Лишнее время с прошлого раза — тем, кто спал (последний подсчёт), и вышедшим. Звать до смены состава. */
+    private static void accrue() {
+        double ticks = TimeService.takeExtraTicks();
+        if (ticks <= 0) return;
+        List<UUID> ids = new ArrayList<>(SLEEPERS.size());
+        for (ServerPlayer p : SLEEPERS) ids.add(p.getUUID());
+        LEDGER.accrue(ticks, ids);
     }
 
-    /** Конец ускорения: остаток спящим, копилку вышедшим; утро — разбудить, погода, событие конца сна. */
+    /** Целые секунды — тем, кто их проспал, даже если уже встал. Мёртвому тело не крутим. */
+    private static void deliver(MinecraftServer server) {
+        for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) {
+            long seconds = LEDGER.take(p.getUUID());
+            if (!p.isDeadOrDying()) CoreLink.sleepSkip(p, seconds);
+        }
+    }
+
+    /** Закрыть интервал старому составу: спавшим — их секунды, вышедшим — копилку. Повторный вызов ничего не даёт. */
+    private static void close(MinecraftServer server) {
+        accrue();
+        deliver(server);
+        CoreLink.sleepSkipOffline(server, LEDGER.takeOffline());
+    }
+
+    /** HIGHEST: до того как Medicine снимет заглушку, а Needs сверит отметку ночи. */
+    public static void onLogin(PlayerEvent.PlayerLoggedInEvent e) {
+        if (!(e.getEntity() instanceof ServerPlayer p) || TimeService.server() == null) return;
+        close(p.server);
+    }
+
+    /** HIGHEST: до того как Medicine оставит заглушку, а Needs запомнит отметку ночи. */
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
+        if (!(e.getEntity() instanceof ServerPlayer p) || TimeService.server() == null) return;
+        close(p.server);
+        SLEEPERS.removeIf(s -> s.getUUID().equals(p.getUUID()));
+    }
+
+    /** HIGHEST: встаёт с кровати (рассвет, удар, выход) — хвост отдать, пока он для всех ещё спит. */
+    public static void onWakeUp(PlayerWakeUpEvent e) {
+        if (accelerating && e.getEntity() instanceof ServerPlayer p) close(p.server);
+    }
+
+    /** HIGHEST: до сохранения игроков и мира. */
+    public static void onServerStopping(ServerStoppingEvent e) {
+        if (TimeService.server() != null) close(e.getServer());
+    }
+
+    /** Конец ускорения: остаток спавшим, копилку вышедшим; утро — разбудить, погода, событие конца сна. */
     private static void stop(MinecraftServer server, boolean morning) {
         accelerating = false;
         TimeService.setSleeping(false);
-        tally(server);
-        flush(SLEEPERS);
-        pendingTicks = 0;
-        CoreLink.sleepSkipOffline(server, offlineSeconds);
-        offlineSeconds = 0;
+        close(server);
         if (!morning) return;
         ServerLevel overworld = server.overworld();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
@@ -200,8 +238,7 @@ public final class SleepService {
         wasDay = true;
         lastSleepers = lastTotal = -1;
         lastAll = false;
-        pendingTicks = 0;
-        offlineSeconds = 0;
+        LEDGER.clear();
         notifyTimer = 0;
     }
 }

@@ -35,7 +35,7 @@ public final class TimeService {
     /** Сколько тиков времени суток прошло за последний тик (дробно) — для роста растений. */
     private static double lastDelta;
     /**
-     * Сколько реальных тиков «обычного хода» накопилось сверх прошедших — пока спят все. Это время RP-моды
+     * Сколько реальных тиков «обычного хода» накопилось сверх прожитых телом (с учётом {@code speed}) — пока спят все. Это время RP-моды
      * прокручивают спящим (раны, голод, мышцы), {@link SleepService} забирает его раз в секунду.
      */
     private static double extraTicks;
@@ -51,7 +51,7 @@ public final class TimeService {
         double from = current + fraction;
         double next = cycle.advance(from, 1);
         lastDelta = next - from;
-        if (cycle.sleeping() && lastDelta > 0) extraTicks += lastDelta / cycle.baseRate(from) - 1;
+        extraTicks += cycle.sleepExtra(from, next);
         long whole = (long) Math.floor(next);
         fraction = next - whole;
         lastSet = whole;
