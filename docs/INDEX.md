@@ -4,7 +4,7 @@
 **Руками не править**: пересоздаётся скриптом. Смысл, потоки работы и рецепты — в `docs/MAP.md`.
 Разбор по шаблонам, без компиляции: необычно оформленная регистрация может отсутствовать в списках.
 
-Всего: 23 файлов, 1793 строк Java.
+Всего: 23 файлов, 1833 строк Java.
 
 ## 1. Пакеты
 
@@ -14,11 +14,11 @@
 | `faygolover.rptime.api` | 1 | 47 |
 | `faygolover.rptime.client` | 2 | 104 |
 | `faygolover.rptime.command` | 1 | 186 |
-| `faygolover.rptime.core` | 4 | 294 |
+| `faygolover.rptime.core` | 4 | 295 |
 | `faygolover.rptime.integration` | 2 | 158 |
 | `faygolover.rptime.mixin` | 5 | 149 |
 | `faygolover.rptime.network` | 2 | 68 |
-| `faygolover.rptime.server` | 4 | 666 |
+| `faygolover.rptime.server` | 4 | 705 |
 
 ## 2. Классы
 
@@ -38,7 +38,7 @@
 
 ### `faygolover.rptime.core`
 - `Clock`, 32 — Часы по времени суток: 0 тиков = 6:00, 1000 тиков = час (как у часов PCD и SovietEra).
-- `DayCycle` (record), 154 — Ход времени суток без Minecraft: сколько тиков времени суток проходит за реальные тики.
+- `DayCycle` (record), 155 — Ход времени суток без Minecraft: сколько тиков времени суток проходит за реальные тики.
 - `Durations`, 43 — Длительности в командах — как в /rptime RP Core: 2h, 90m, 1h30m, 45s, просто число — часы.
 - `SleepLedger`, 65 — Кому сколько «лишнего» времени ускоренной ночи причитается, без Minecraft.
 
@@ -59,7 +59,7 @@
 
 ### `faygolover.rptime.server`
 - `GrowthService`, 75 — Растения растут по игровому времени (план §7): пшеница в среднем за wheat_days игровых суток, остальные — в той же пропорции к ванилле.
-- `SleepService`, 291 — Сон вместо ванильного пропуска ночи (план §5).
+- `SleepService`, 330 — Сон вместо ванильного пропуска ночи (план §5).
 - `TimeService`, 200 — Ход времени на сервере.
 - `TimeState`, 100 — Что ведущий поменял командами — хранится в мире (data/rptime.dat), переживает перезапуск.
 

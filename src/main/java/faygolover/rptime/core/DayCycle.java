@@ -68,7 +68,8 @@ public record DayCycle(int dayStart, int nightStart, long dayTicks, long nightTi
     /** Тиков времени суток за реальный тик сейчас: с множителем, паузой и сном. */
     public double rate(double time) {
         if (speed <= 0) return 0;
-        return sleepRate > 0 ? sleepRate : baseRate(time) * speed;
+        double normal = baseRate(time) * speed;
+        return sleepRate > 0 ? Math.max(sleepRate, normal) : normal;
     }
 
     /** День ли в это время суток (любое число, берётся по модулю суток). */
@@ -82,12 +83,12 @@ public record DayCycle(int dayStart, int nightStart, long dayTicks, long nightTi
      */
     public double advance(double time, double realTicks) {
         if (speed <= 0 || realTicks <= 0) return time;
-        if (sleepRate > 0) return time + sleepRate * realTicks;
         double left = realTicks;
         // Больше одного стыка за тик бывает только при огромном множителе; тогда хватит и нескольких кругов.
         for (int i = 0; i < 8 && left > 0; i++) {
             boolean day = isDay(time);
             double rate = (day ? dayRate() : nightRate()) * speed;
+            if (sleepRate > 0) rate = Math.max(sleepRate, rate);
             double pos = position(time, day ? dayStart : nightStart);
             double toEdge = (day ? dayLength() : nightLength()) - pos;
             double need = toEdge / rate;
