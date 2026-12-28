@@ -57,6 +57,8 @@ public final class SleepService {
     private static boolean lastAll;
     private static int flushTimer;
     private static int notifyTimer;
+    /** Сколько рассылок онлайну идёт сейчас: слушатель прокрутки может разбудить игрока, и граница придёт внутри. */
+    private static int delivering;
 
     public static void onServerTick(TickEvent.ServerTickEvent e) {
         MinecraftServer server = e.getServer();
@@ -94,8 +96,9 @@ public final class SleepService {
             }
             TimeService.setSleeping(true);
         } else if (!all && accelerating) {
-            // Ванилла будит на рассвете чуть раньше начала дня; вечером после 12500 ещё светло, но это не утро.
-            stop(server, day || overworld.isDay() && cycle.nearDawn(dayTime));
+            // Ванилла будит на рассвете чуть раньше начала дня. Само начало дня поймано выше, а днём (гроза) и вечером
+            // после 12500, пока светло, отказ — это не утро.
+            stop(server, overworld.isDay() && cycle.nearDawn(dayTime));
         }
         if (accelerating && ++flushTimer >= 20) {
             flushTimer = 0;
@@ -153,25 +156,34 @@ public final class SleepService {
 
     /** Целые секунды — тем, кто их прожил, во сне или наяву, даже если уже встал. Мёртвому тело не крутим. */
     private static void deliver(MinecraftServer server) {
-        for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) {
-            long slept = LEDGER.takeSlept(p.getUUID()), awake = LEDGER.takeAwake(p.getUUID());
-            if (p.isDeadOrDying()) continue;
-            CoreLink.nightSkip(p, slept, true);
-            CoreLink.nightSkip(p, awake, false);
+        delivering++;
+        try {
+            for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) {
+                long slept = LEDGER.takeSlept(p.getUUID()), awake = LEDGER.takeAwake(p.getUUID());
+                if (p.isDeadOrDying()) continue;
+                CoreLink.nightSkip(p, slept, true);
+                CoreLink.nightSkip(p, awake, false);
+            }
+        } finally {
+            delivering--;
         }
     }
 
     /**
      * Закрыть интервал старому составу: каждому — его секунды, вышедшим — копилку. Повторный вызов ничего не даёт,
-     * в том числе из слушателя прокрутки: счёт списан до рассылки.
+     * в том числе из слушателя прокрутки: счёт списан до рассылки. Вложенный вызов отдаёт только онлайну, копилка
+     * вышедших ждёт конца внешней рассылки: офлайн всегда после онлайна.
      */
     static void closeInterval(MinecraftServer server) {
         accrue();
         deliver(server);
-        CoreLink.sleepSkipOffline(server, LEDGER.takeOffline());
+        if (delivering == 0) CoreLink.sleepSkipOffline(server, LEDGER.takeOffline());
     }
 
-    /** Ведущий сейчас прокрутит или остановит время: проспанное до команды отдать до неё ({@code RpTimeBoundaryEvent} Core). */
+    /**
+     * Ведущий сейчас прокрутит или остановит время либо спящий в позе проснётся или сменит её: прожитое до этого отдать
+     * сейчас ({@code RpTimeBoundaryEvent} Core).
+     */
     public static void onTimeBoundary(MinecraftServer server) {
         if (TimeService.server() != null) closeInterval(server);
     }
