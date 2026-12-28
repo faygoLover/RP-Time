@@ -60,11 +60,14 @@ public final class GrowthService {
         return speed <= 0 ? FALLBACK_CHANCE : 1.0 / ((int) (25.0F / speed) + 1);
     }
 
+    private static final int MAX_SAPLING_ADVANCES = 8;
+
     /** Саженец: сколько раз продвинуть рост вместо ванильного одного. */
     public static void saplingTick(SaplingBlock block, ServerLevel level, BlockPos pos, BlockState state, RandomSource random) {
         double p = multiplier();
         int times = (int) Math.floor(p);
         if (random.nextDouble() < p - times) times++;
+        if (times > MAX_SAPLING_ADVANCES) times = MAX_SAPLING_ADVANCES;
         for (int i = 0; i < times; i++) {
             BlockState now = i == 0 ? state : level.getBlockState(pos);
             if (now.getBlock() != block) return;

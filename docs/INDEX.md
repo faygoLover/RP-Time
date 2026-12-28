@@ -4,7 +4,7 @@
 **Руками не править**: пересоздаётся скриптом. Смысл, потоки работы и рецепты — в `docs/MAP.md`.
 Разбор по шаблонам, без компиляции: необычно оформленная регистрация может отсутствовать в списках.
 
-Всего: 23 файлов, 1833 строк Java.
+Всего: 23 файлов, 1909 строк Java.
 
 ## 1. Пакеты
 
@@ -14,11 +14,11 @@
 | `faygolover.rptime.api` | 1 | 47 |
 | `faygolover.rptime.client` | 2 | 104 |
 | `faygolover.rptime.command` | 1 | 186 |
-| `faygolover.rptime.core` | 4 | 295 |
-| `faygolover.rptime.integration` | 2 | 158 |
+| `faygolover.rptime.core` | 4 | 301 |
+| `faygolover.rptime.integration` | 2 | 199 |
 | `faygolover.rptime.mixin` | 5 | 149 |
 | `faygolover.rptime.network` | 2 | 68 |
-| `faygolover.rptime.server` | 4 | 705 |
+| `faygolover.rptime.server` | 4 | 734 |
 
 ## 2. Классы
 
@@ -40,11 +40,11 @@
 - `Clock`, 32 — Часы по времени суток: 0 тиков = 6:00, 1000 тиков = час (как у часов PCD и SovietEra).
 - `DayCycle` (record), 155 — Ход времени суток без Minecraft: сколько тиков времени суток проходит за реальные тики.
 - `Durations`, 43 — Длительности в командах — как в /rptime RP Core: 2h, 90m, 1h30m, 45s, просто число — часы.
-- `SleepLedger`, 65 — Кому сколько «лишнего» времени ускоренной ночи причитается, без Minecraft.
+- `SleepLedger`, 71 — Кому сколько «лишнего» времени ускоренной ночи причитается, без Minecraft.
 
 ### `faygolover.rptime.integration`
-- `CoreBridge`, 81 — Вызовы RP Core.
-- `CoreLink`, 77 — Мягкая связь с RP Core.
+- `CoreBridge`, 117 — Вызовы RP Core.
+- `CoreLink`, 82 — Мягкая связь с RP Core.
 
 ### `faygolover.rptime.mixin`
 - `ClientLevelTimeMixin`, 18 — Ход времени суток на клиенте — так же, как на сервере (ClientTime).
@@ -58,8 +58,8 @@
 - `TimeNetwork`, 36 — Канал rptime:main.
 
 ### `faygolover.rptime.server`
-- `GrowthService`, 75 — Растения растут по игровому времени (план §7): пшеница в среднем за wheat_days игровых суток, остальные — в той же пропорции к ванилле.
-- `SleepService`, 330 — Сон вместо ванильного пропуска ночи (план §5).
+- `GrowthService`, 78 — Растения растут по игровому времени (план §7): пшеница в среднем за wheat_days игровых суток, остальные — в той же пропорции к ванилле.
+- `SleepService`, 356 — Сон вместо ванильного пропуска ночи (план §5).
 - `TimeService`, 200 — Ход времени на сервере.
 - `TimeState`, 100 — Что ведущий поменял командами — хранится в мире (data/rptime.dat), переживает перезапуск.
 
@@ -103,7 +103,7 @@
 
 ## 8. Что берёт из RP Core и что ему даёт
 
-Методы `RpCoreAPI` (сколько вызовов): `asleep` 1, `postureSleeping` 1, `registerTimeSource` 2, `setTimeRunning` 1, `timeControlEnabled` 1, `timeRunning` 1, `unconscious` 1.
+Методы `RpCoreAPI` (сколько вызовов): `asleep` 1, `postureSleeping` 2, `registerTimeSource` 3, `setTimeRunning` 1, `timeControlEnabled` 1, `timeRunning` 1, `unconscious` 1, `wakeFromPosture` 1.
 
 События Core: `RpSleepCountEvent`, `RpTimeBoundaryEvent`, `RpTimeSkipEvent`, `RpTimeSkipOfflineEvent`.
 

@@ -56,6 +56,12 @@ public final class SleepLedger {
         return seconds;
     }
 
+    /** Забыть дробные остатки игрока при выходе. */
+    public void forget(UUID id) {
+        slept.remove(id);
+        awake.remove(id);
+    }
+
     public void clear() {
         slept.clear();
         awake.clear();

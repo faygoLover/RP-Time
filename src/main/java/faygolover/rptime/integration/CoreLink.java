@@ -64,6 +64,11 @@ public final class CoreLink {
         return present() ? CoreBridge.asleep(player) : player.isSleeping();
     }
 
+    /** Разбудить спящего в позе ({@code /sleep}). */
+    public static void wakeUp(ServerPlayer player) {
+        if (present()) CoreBridge.wakeUp(player);
+    }
+
     /** Прокрутить игроку время ускоренной ночи (раны, голод, мышцы): проспанное или прожитое без сна. */
     public static void nightSkip(ServerPlayer player, long seconds, boolean sleeping) {
         if (present() && seconds > 0) CoreBridge.nightSkip(player, seconds, sleeping);

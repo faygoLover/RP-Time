@@ -14,16 +14,45 @@ import net.minecraftforge.eventbus.api.EventPriority;
 final class CoreBridge {
     private CoreBridge() {}
 
-    /** Сообщить Core, что пауза, длина суток и скорость — наши (скорость — Core 0.13.0+, на старом без неё). */
+    /** Сообщить Core, что пауза, длина суток, скорость и границы ночи — наши. */
     static void registerSource() {
         java.util.function.BooleanSupplier running =
                 () -> faygolover.rptime.server.TimeService.server() == null || !faygolover.rptime.server.TimeService.state().paused();
         java.util.function.Consumer<Boolean> set = r -> faygolover.rptime.server.TimeService.setPaused(!r);
         try {
-            RpCoreAPI.registerTimeSource(running, set, faygolover.rptime.api.RpTimeAPI::dayLengthSeconds,
-                    faygolover.rptime.api.RpTimeAPI::speed);
-        } catch (NoSuchMethodError old) {
-            RpCoreAPI.registerTimeSource(running, set, faygolover.rptime.api.RpTimeAPI::dayLengthSeconds);
+            RpCoreAPI.registerTimeSource(new faygolover.rpcore.api.TimeSource() {
+                @Override
+                public boolean running() {
+                    return running.getAsBoolean();
+                }
+
+                @Override
+                public void setRunning(boolean value) {
+                    set.accept(value);
+                }
+
+                @Override
+                public double dayLengthSeconds() {
+                    return faygolover.rptime.api.RpTimeAPI.dayLengthSeconds();
+                }
+
+                @Override
+                public double speed() {
+                    return faygolover.rptime.api.RpTimeAPI.speed();
+                }
+
+                @Override
+                public boolean isNight(long dayTime) {
+                    return !faygolover.rptime.server.TimeService.cycle().isDay(dayTime);
+                }
+            });
+        } catch (NoClassDefFoundError | NoSuchMethodError old) {
+            try {
+                RpCoreAPI.registerTimeSource(running, set, faygolover.rptime.api.RpTimeAPI::dayLengthSeconds,
+                        faygolover.rptime.api.RpTimeAPI::speed);
+            } catch (NoSuchMethodError older) {
+                RpCoreAPI.registerTimeSource(running, set, faygolover.rptime.api.RpTimeAPI::dayLengthSeconds);
+            }
         }
     }
 
@@ -68,6 +97,13 @@ final class CoreBridge {
             }
         }
         return player.isSleeping() || RpCoreAPI.postureSleeping(player);
+    }
+
+    static void wakeUp(ServerPlayer player) {
+        try {
+            if (RpCoreAPI.postureSleeping(player)) RpCoreAPI.wakeFromPosture(player);
+        } catch (NoSuchMethodError ignored) {
+        }
     }
 
     static void nightSkip(ServerPlayer player, long seconds, boolean sleeping) {

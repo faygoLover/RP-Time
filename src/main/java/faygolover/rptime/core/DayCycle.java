@@ -26,8 +26,8 @@ public record DayCycle(int dayStart, int nightStart, long dayTicks, long nightTi
         nightStart = Math.floorMod(nightStart, DAY);
         if (dayStart == nightStart) throw new IllegalArgumentException("dayStart == nightStart");
         if (dayTicks <= 0 || nightTicks <= 0) throw new IllegalArgumentException("length <= 0");
-        if (!(speed >= 0)) throw new IllegalArgumentException("speed < 0");
-        if (!(sleepRate >= 0)) throw new IllegalArgumentException("sleepRate < 0");
+        if (!Double.isFinite(speed) || speed < 0) throw new IllegalArgumentException("speed < 0");
+        if (!Double.isFinite(sleepRate) || sleepRate < 0) throw new IllegalArgumentException("sleepRate < 0");
     }
 
     /** Тиков времени суток в дне. */

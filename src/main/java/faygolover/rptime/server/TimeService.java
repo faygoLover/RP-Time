@@ -118,7 +118,7 @@ public final class TimeService {
         // Пока время для всех ещё идёт: паузу моды читают прямо из состояния.
         SleepService.closeInterval(server);
         state().setPaused(paused);
-        tick();
+        corePaused = CoreLink.present() && !CoreLink.timeRunning();
         refresh();
     }
 

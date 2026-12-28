@@ -51,7 +51,11 @@ public final class SleepService {
     private static final List<ServerPlayer> BLOCKERS = new ArrayList<>();
     private static final SleepLedger LEDGER = new SleepLedger();
 
+    private static final int DAY_STORM_SKIP_TICKS = 100;
+
     private static boolean accelerating;
+    private static boolean dayStormSleep;
+    private static int dayStormTicks;
     private static boolean wasDay = true;
     private static int lastSleepers = -1, lastTotal = -1;
     private static boolean lastAll;
@@ -95,14 +99,30 @@ public final class SleepService {
         if (all) {
             if (!accelerating) {
                 accelerating = true;
+                dayStormSleep = day && overworld.isThundering();
+                dayStormTicks = 0;
                 flushTimer = 0;
                 TimeService.takeExtraTicks();
             }
-            TimeService.setSleeping(true);
+            if (dayStormSleep) {
+                if (!day) {
+                    dayStormSleep = false;
+                    TimeService.setSleeping(true);
+                } else {
+                    TimeService.setSleeping(false);
+                    if (!overworld.isThundering() || ++dayStormTicks >= DAY_STORM_SKIP_TICKS) {
+                        stop(server, true);
+                        return;
+                    }
+                }
+            } else {
+                TimeService.setSleeping(true);
+            }
         } else if (!all && accelerating) {
             // Ванилла будит на рассвете чуть раньше начала дня. Само начало дня поймано выше, а днём (гроза) и вечером
-            // после 12500, пока светло, отказ — это не утро.
-            stop(server, overworld.isDay() && cycle.nearDawn(dayTime));
+            // после 12500, пока светло, отказ — это не утро (кроме случая, когда днём уже кончилась гроза).
+            boolean finished = dayStormSleep ? !overworld.isThundering() : (overworld.isDay() && cycle.nearDawn(dayTime));
+            stop(server, finished);
         }
         if (accelerating && ++flushTimer >= 20) {
             flushTimer = 0;
@@ -121,7 +141,7 @@ public final class SleepService {
         if (!accelerating || TimeService.server() == null) return;
         accrue();
         tally(server);
-        TimeService.setSleeping(TimeConfig.SLEEP_ENABLED.get() && agreed(server));
+        TimeService.setSleeping(!dayStormSleep && TimeConfig.SLEEP_ENABLED.get() && agreed(server));
     }
 
     /** Можно ли ускорять ночь при последнем подсчёте. Как в ванилле: спать до утра — только ночью или в грозу. */
@@ -225,6 +245,7 @@ public final class SleepService {
         if (!(e.getEntity() instanceof ServerPlayer p) || TimeService.server() == null) return;
         closeInterval(p.server);
         give(p); // выход из слушателя прокрутки: идущая рассылка до него могла не дойти
+        LEDGER.forget(p.getUUID());
         SLEEPERS.removeIf(s -> s.getUUID().equals(p.getUUID()));
         RESTING.removeIf(s -> s.getUUID().equals(p.getUUID()));
     }
@@ -242,12 +263,15 @@ public final class SleepService {
     /** Конец ускорения: остаток спавшим, копилку вышедшим; утро — разбудить, погода, событие конца сна. */
     private static void stop(MinecraftServer server, boolean morning) {
         accelerating = false;
+        dayStormSleep = false;
+        dayStormTicks = 0;
         TimeService.setSleeping(false);
         closeInterval(server);
         if (!morning) return;
         ServerLevel overworld = server.overworld();
-        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+        for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) {
             if (p.isSleeping()) p.stopSleepInBed(false, true);
+            else CoreLink.wakeUp(p);
         }
         ForgeEventFactory.onSleepFinished(overworld, overworld.getDayTime(), overworld.getDayTime());
         if (TimeConfig.CLEAR_WEATHER.get() && server.getGameRules().getBoolean(GameRules.RULE_WEATHER_CYCLE) && overworld.isRaining())
@@ -320,6 +344,8 @@ public final class SleepService {
         RESTING.clear();
         BLOCKERS.clear();
         accelerating = false;
+        dayStormSleep = false;
+        dayStormTicks = 0;
         wasDay = true;
         lastSleepers = lastTotal = -1;
         lastAll = false;
